@@ -1,9 +1,18 @@
 {
   "name": "cortico-world-matrix",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "type": "module",
   "description": "Cortico World: Matrix over the client-server API, sync long-polling, room messages, stickers, reactions, proactive chat and voice",
   "license": "MIT",
+  "author": "bluemika111",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluemika111/cortico-world-matrix.git"
+  },
+  "homepage": "https://github.com/bluemika111/cortico-world-matrix#readme",
+  "bugs": {
+    "url": "https://github.com/bluemika111/cortico-world-matrix/issues"
+  },
   "keywords": [
     "cortico-world",
     "cortico",
