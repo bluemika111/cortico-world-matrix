@@ -83,7 +83,11 @@ export const MATRIX_TOOL_DECLS: ReadonlyArray<Omit<ToolDef, 'handler'>> = [
         room: { type: 'string', description: ROOM_SCHEMA },
         text: { type: 'string', description: 'What to say.' },
         sticker: { type: 'string', description: 'Sticker name or id from mx_stickers; sent as a sticker image.' },
-        image: { type: 'string', description: 'http(s) URL or absolute local path of an image. It is uploaded to the homeserver first.' },
+        image: {
+          type: 'string',
+          description:
+            'http(s) URL of an image, or the name of a picture already in the sticker library. Local file paths are rejected on purpose.',
+        },
         voice: { type: 'string', description: 'Text to synthesise and send as a voice message instead of text.' },
         mention: { type: 'string', description: 'Who to mention: a userId, `@localpart`, or a display name from the room.' },
         reply_to: { type: 'string', description: 'Event id to quote, or `last` for the message that last woke you.' },
@@ -268,7 +272,7 @@ export function buildTools(ctx: ToolContext): ToolDef[] {
       notes.push(`表情：${hit.name}`);
     } else if (image) {
       const data = await ctx.imageBytes(image);
-      if (!data) return `图片「${image}」读不出来：给一个 http(s) 地址，或这台机器上存在的图片路径。`;
+      if (!data) return `图片「${image}」读不出来：给一个 http(s) 地址，或图库里已有的图片名（先用 mx_stickers 查）。`;
       parts.push({ kind: 'image', bytes: data.bytes, mime: data.mime, name: data.name });
       notes.push('图片');
     }
