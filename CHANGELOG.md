@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- 补 `repository` / `homepage` / `bugs` / `author`：npm 页面上能直接跳到 GitHub 仓库与 issues。
+
 ## 0.5.0
 
 - 改：**`mx_send` 不再接受本地文件路径**。`image` 参数只认 `http(s)` 地址和图库里已有的图片名。之前它接受任何绝对路径，等于把「模型能读本机任意文件并上传到房间」交出去；扩展市场因此给了一枚 `unsafe` 标签，理由写得很准。要发桌面上的图，放进表情包目录或用 http 地址。
