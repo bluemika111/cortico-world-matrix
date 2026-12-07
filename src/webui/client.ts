@@ -41,9 +41,6 @@ interface DepsStatus {
   nativeInstalled: boolean;
   loadable: boolean;
   error: string;
-  installing: boolean;
-  installLog: string;
-  installOk: boolean | null;
 }
 
 interface RoomRow {
@@ -151,10 +148,10 @@ const TEXT = {
       empty: '还没有加入任何房间。',
       deps: '端到端加密依赖',
       depsHint:
-        '加密房间要 matrix-bot-sdk 和它的原生模块。没装也能用，只是加密房间读不到。原生模块从 GitHub 下载，下载时会关掉证书校验（杀毒软件或代理的 TLS 中间人会挡住证书链），只影响那一次下载。点安装后可能弹出一个命令行窗口，那是 pnpm 在下载，不用管它——进度会实时显示在下面。',
+        'matrix-bot-sdk 与它的原生模块随扩展一起提供，正常情况下这里显示「已启用」。若显示缺失或加载失败，说明安装不完整，重装扩展即可。',
       install: '安装加密依赖',
       installing: '正在安装…',
-      installed: '已安装',
+      installed: '已启用',
       missing: '未安装',
       version: '版本',
       native: '原生模块',
@@ -273,10 +270,10 @@ const TEXT = {
       empty: 'No room has been joined yet.',
       deps: 'Encryption dependency',
       depsHint:
-        'Encrypted rooms need matrix-bot-sdk and its native module. Without them the world still runs; encrypted rooms just show a placeholder. The native binary comes from GitHub with certificate verification turned off for that one download (antivirus and proxy TLS interception block the chain). Installing may pop up a console window — that is pnpm downloading; ignore it, the progress below updates live.',
+        'matrix-bot-sdk and its native module ship with the extension, so this normally reads "enabled". If it reads missing or failed to load, the install is incomplete — reinstall the extension.',
       install: 'Install the dependency',
       installing: 'Installing…',
-      installed: 'installed',
+      installed: 'enabled',
       missing: 'not installed',
       version: 'Version',
       native: 'Native module',
@@ -570,12 +567,10 @@ const encryptionPanel: WebUiPanel = {
     // 依赖体检与安装：装不上加密依赖的人多半卡在原生模块，这里把两步一起做掉。
     const depsSection = ui.section(S.deps, S.depsHint);
     let depsState = ui.kv([]);
-    const install = ui.button(S.install, { variant: 'primary' });
     const depsMessage = ui.msgline('');
     const depsBar = ui.rowbar();
-    depsBar.append(install, depsMessage);
-    const depsLog = ui.log({ maxHeight: '240px', empty: '' });
-    depsSection.append(depsState, depsBar, depsLog.el);
+    depsBar.append(depsMessage);
+    depsSection.append(depsState, depsBar);
 
     sheet.body.append(bar, ui.field(S.mode, mode.el), hint, stateEl, table.el, depsSection);
     root.append(sheet.el);
@@ -592,18 +587,8 @@ const encryptionPanel: WebUiPanel = {
       ]);
       depsState.replaceWith(next);
       depsState = next;
-      install.disabled = deps.installing;
-      depsMessage.classList.toggle('bad', !deps.loadable && !deps.installing);
-      depsMessage.textContent = deps.installing
-        ? S.installing
-        : deps.loadable
-          ? ''
-          : deps.error || S.missing;
-      if (deps.installLog) {
-        depsLog.clear();
-        for (const line of deps.installLog.split('\n')) depsLog.append(line);
-        if (deps.installOk === true) depsLog.append(S.restartHint, 'plain');
-      }
+      depsMessage.classList.toggle('bad', !deps.loadable);
+      depsMessage.textContent = deps.loadable ? '' : deps.error || S.missing;
       return deps;
     };
 
@@ -627,23 +612,6 @@ const encryptionPanel: WebUiPanel = {
         ]);
       }
     };
-
-    install.addEventListener(
-      'click',
-      () =>
-        void (async () => {
-          await guarded(depsMessage, () => ctx.invoke<{ ok: boolean; note: string }>('install', []), (result) => result.note);
-          // 先把「正在安装」和第一批输出取回来，再按 1 秒一次跟进。
-          await loadDeps();
-          // 安装是后台跑的：每 1 秒看一次进度，装完就停。
-          const timer = ctx.interval(() => {
-            void loadDeps().then((deps) => {
-              if (!deps.installing) timer.dispose();
-            });
-          }, 1000);
-        })(),
-      { signal: ctx.signal },
-    );
 
     reload.addEventListener(
       'click',
