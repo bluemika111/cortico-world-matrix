@@ -24,7 +24,7 @@
           },
           "image": {
             "type": "string",
-            "description": "http(s) URL or absolute local path of an image. It is uploaded to the homeserver first."
+            "description": "http(s) URL of an image, or the name of a picture already in the sticker library. Local file paths are rejected on purpose."
           },
           "voice": {
             "type": "string",
