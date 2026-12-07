@@ -43,21 +43,27 @@ Matrix 没有对应物，这几项没有实现：
 
 命令行等价做法：在 Coopanion 的扩展目录里 `corepack pnpm add cortico-world-matrix`。
 
-### 要进加密房间，再装一个依赖
+### 加密依赖已内置
 
-面板「端到端加密」底部有「端到端加密依赖」：显示包是否安装、版本、原生模块在不在、能不能加载，旁边一个「安装加密依赖」按钮——它后台跑 `pnpm add matrix-bot-sdk`，再补原生模块的 `download-lib.js`，输出实时显示在面板上，装完重启进程生效。
+`matrix-bot-sdk` 和它的原生 crypto 模块随扩展一起提供，不需要在面板上点任何安装按钮，也不会下载东西。
 
-命令行等价做法：
+面板「端到端加密」底部的「端到端加密依赖」只做体检：包版本、原生模块在不在、能不能加载。正常显示「已启用」；显示缺失或加载失败说明扩展装得不完整，重装一次即可。
+
+`matrix-bot-sdk` 声明在 `optionalDependencies` 里：`pnpm add cortico-world-matrix` 会把它一并装下来。原生二进制 `matrix-sdk-crypto.win32-x64-msvc.node`（14.5 MB）在 npm 上没有对应的平台包，装完仍需跑一次包内的下载脚本：
 
 ```powershell
-cd <扩展目录>
-corepack pnpm add matrix-bot-sdk
 node node_modules\@matrix-org\matrix-sdk-crypto-nodejs\download-lib.js
 ```
 
-第二条不能省：pnpm 10+ 默认拦掉依赖的构建脚本，原生 crypto 模块不会自动下载。它从 GitHub 拉 14.5 MB 的二进制，脚本里带 `NODE_TLS_REJECT_UNAUTHORIZED=0`——杀毒软件和代理的 TLS 中间人会让证书链验不过（`UNABLE_TO_VERIFY_LEAF_SIGNATURE`），关掉校验才下得下来，这个变量只对那一次下载生效。
+第二条命令里的 `download-lib.js` 走 GitHub，脚本自己会关掉证书校验（`NODE_TLS_REJECT_UNAUTHORIZED=0`）——杀毒软件与代理的 TLS 中间人会让证书链验不过。这个变量只对那一次下载生效。
 
-如果两条都跑不通（网络完全出不去），也可以把 `matrix-sdk-crypto.win32-x64-msvc.node` 从别的机器拷进 `node_modules\@matrix-org\matrix-sdk-crypto-nodejs\`，文件名不能改。
+**从 GitHub Release 装全量包则不需要这一步**：包里的 `node_modules` 已经带着 `.node` 文件和平台包桩，解压即用。
+
+## 发图片
+
+`mx_send` 的 `image` 参数只接受两种来源：`http(s)` 地址，或表情包图库里已有的图片名（先用 `mx_stickers` 查）。
+
+**不接受本地文件路径**——这是有意的。扩展不该默认持有「把本机任意文件读出来传出去」的能力。要发桌面上的图，把它放进表情包目录（面板「表情包」里有路径），或者先传到 Matrix 里拿 `mxc://` 地址。
 
 ## 连到自己的服务器
 
@@ -184,7 +190,7 @@ corepack pnpm probe:e2ee     # 加密收发：自己发一条再读回来，验�
 |---|---|
 | 连接与开关 | 状态、连通性自检、服务器与令牌、长轮询时长；推送开关与监听名单 |
 | 房间 | 已加入的房间、成员数、加密与监听状态，以及要监听哪几个 |
-| 端到端加密 | 策略（强制 / 启用 / 关闭）、启用状态与失败原因、每个房间能不能用、重新加载加密层；依赖体检与「安装加密依赖」按钮 |
+| 端到端加密 | 策略（强制 / 启用 / 关闭）、启用状态与失败原因、每个房间能不能用、重新加载加密层；依赖体检（只读） |
 | 表情包 | 图库列表与重新扫描 |
 | 主动说话 | 状态机此刻的判断、今天的计数、手动发起一次 |
 | 语音 | ffmpeg、识别与合成服务的探测结果 |
