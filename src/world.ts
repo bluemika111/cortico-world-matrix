@@ -26,7 +26,7 @@ import { ENV_PROMPT_FILE, envPromptVars } from './env.ts';
 import { MessageLog } from './history.ts';
 import { MatrixClient, MatrixError, type MatrixEvent, type SyncResponse, loginWithPassword } from './matrix/client.ts';
 import { type CryptoLayer, type CryptoOptions, cryptoStoreDir, loadCrypto } from './matrix/crypto.ts';
-import { inspectDeps, installDeps } from './matrix/deps.ts';
+import { inspectDeps } from './matrix/deps.ts';
 import { bodyMentions, type MediaRef, renderEvent } from './matrix/events.ts';
 import { encodeSegment, isRoomAlias, isRoomId, isUserId, localpart, mediaNameOf } from './matrix/ids.ts';
 import {
@@ -137,10 +137,6 @@ export class MatrixWorld implements World, ToolContext {
   private cryptoState: 'off' | 'missing' | 'ready' | 'failed' = 'off';
   /** 加密层没起来的原因，面板与状态行要显示。 */
   private cryptoError = '';
-  /** 加密依赖的安装进度：面板轮询这两个字段。 */
-  private installing = false;
-  private installLog = '';
-  private installOk: boolean | null = null;
   private readonly roomNames = new Map<string, string>();
   private readonly roomAliases = new Map<string, string>();
   private readonly roomMemberCounts = new Map<string, number>();
@@ -557,7 +553,7 @@ export class MatrixWorld implements World, ToolContext {
       });
       if (!layer) {
         this.cryptoState = 'missing';
-        this.cryptoError = '没有装 matrix-bot-sdk（pnpm add matrix-bot-sdk），或原生模块加载失败';
+        this.cryptoError = 'matrix-bot-sdk 或其原生模块加载失败；依赖随扩展提供，重装一次扩展即可';
         this.logger().warn('加密层没起来', { reason: this.cryptoError });
         return;
       }
@@ -1687,6 +1683,13 @@ export class MatrixWorld implements World, ToolContext {
   }
 
   /** 出站图片的字节：http(s)、mxc 地址与本地路径都认。 */
+  /**
+   * 取一张要发出去的图。
+   *
+   * 只认三种来源：`mxc://`、`http(s)://`，以及表情包图库里的图（按名字或 `分组/文件名`）。
+   * **不接受任意本地路径**——那等于把「模型能读这台机器上任何文件并传出去」的能力交给它，
+   * 一份扩展不该默认带这种能力；要发桌面上的图，先放进表情包目录，或用 http 地址。
+   */
   async imageBytes(source: string): Promise<{ bytes: Uint8Array; mime: string; name: string } | null> {
     const value = source.trim();
     if (!value) return null;
@@ -1717,14 +1720,11 @@ export class MatrixWorld implements World, ToolContext {
         return null;
       }
     }
-    const path = value.startsWith('file://') ? fileURLToPath(value) : value;
-    try {
-      const bytes = await readFile(path);
-      if (bytes.byteLength === 0 || bytes.byteLength > MAX_IMAGE_BYTES) return null;
-      return { bytes: new Uint8Array(bytes), mime: guessImageMime(path, 'image/png'), name: path.split(/[\\/]/).pop() || 'image' };
-    } catch {
-      return null;
-    }
+    // 剩下的按图库里的图找：id 是相对图库目录的路径，模型给不出图库以外的文件。
+    const sticker = await this.stickers.read(value.replace(/\\/g, '/'));
+    if (!sticker) return null;
+    if (sticker.bytes.byteLength > MAX_IMAGE_BYTES) return null;
+    return sticker;
   }
 
   historyText(roomId: string | null, limit: number, around?: string): string {
@@ -1901,8 +1901,6 @@ export class MatrixWorld implements World, ToolContext {
         return this.encryptionPanel();
       case 'encryption/deps':
         return this.depsPanel();
-      case 'encryption/install':
-        return this.startInstall();
       case 'encryption/mode':
         return this.saveEncryptionMode(args[0]);
       case 'encryption/reload': {
@@ -2101,34 +2099,9 @@ export class MatrixWorld implements World, ToolContext {
     };
   }
 
-  /** 加密依赖的体检结果 + 安装进度。 */
+  /** 加密依赖的体检结果。依赖随包内置，这里只报现状，不提供安装。 */
   private async depsPanel(): Promise<Record<string, unknown>> {
-    const status = await inspectDeps();
-    return { ...status, installing: this.installing, installLog: this.installLog, installOk: this.installOk };
-  }
-
-  /** 后台装依赖：pnpm add + 补原生模块，面板轮询 deps 看进度。 */
-  private startInstall(): Record<string, unknown> {
-    if (this.installing) return { ok: false, note: '正在安装，别重复点。' };
-    this.installing = true;
-    this.installLog = '';
-    this.installOk = null;
-    void (async () => {
-      try {
-        // 边跑边写：面板每两秒拉一次 deps，能看到装到哪一步、下载了多少。
-        const result = await installDeps(this.logger(), (chunk) => {
-          this.installLog = `${this.installLog}${chunk}`.slice(-24_000);
-        });
-        this.installLog = result.output.slice(-24_000);
-        this.installOk = result.ok;
-      } catch (error) {
-        this.installLog = message(error);
-        this.installOk = false;
-      } finally {
-        this.installing = false;
-      }
-    })();
-    return { ok: true, note: '开始安装。进度会实时显示在下面；装完要重启进程，加密层才会加载。' };
+    return { ...(await inspectDeps()) };
   }
 
   private encryptionPanel(): Record<string, unknown> {
