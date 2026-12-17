@@ -29,6 +29,7 @@ import { type CryptoLayer, type CryptoOptions, cryptoStoreDir, loadCrypto } from
 import { inspectDeps } from './matrix/deps.ts';
 import { bodyMentions, type MediaRef, renderEvent } from './matrix/events.ts';
 import { encodeSegment, isRoomAlias, isRoomId, isUserId, localpart, mediaNameOf } from './matrix/ids.ts';
+import { fetchRemoteImage } from './matrix/remote-image.ts';
 import {
   renderIncoming,
   renderNotice,
@@ -1682,13 +1683,16 @@ export class MatrixWorld implements World, ToolContext {
     return this.stickers.read(id);
   }
 
-  /** 出站图片的字节：http(s)、mxc 地址与本地路径都认。 */
   /**
    * 取一张要发出去的图。
    *
    * 只认三种来源：`mxc://`、`http(s)://`，以及表情包图库里的图（按名字或 `分组/文件名`）。
-   * **不接受任意本地路径**——那等于把「模型能读这台机器上任何文件并传出去」的能力交给它，
-   * 一份扩展不该默认带这种能力；要发桌面上的图，先放进表情包目录，或用 http 地址。
+   * 后两条各有一道闸：
+   *
+   * - **本地路径一律不收**。那等于把「模型能读这台机器上任何文件并传出去」交给它，
+   *   一份扩展不该默认带这种能力；要发桌面上的图，先放进表情包目录。
+   * - **远程地址只收公网上的真图片**。判定在 `fetchRemoteImage` 里，本机与内网地址、
+   *   非 `image/*` 的响应、以及跳转到这类地址的，全部拒绝。
    */
   async imageBytes(source: string): Promise<{ bytes: Uint8Array; mime: string; name: string } | null> {
     const value = source.trim();
@@ -1704,21 +1708,12 @@ export class MatrixWorld implements World, ToolContext {
       }
     }
     if (/^https?:\/\//i.test(value)) {
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 20_000);
-        timer.unref?.();
-        const response = await fetch(value, { signal: controller.signal, redirect: 'follow' });
-        clearTimeout(timer);
-        if (!response.ok) return null;
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        if (bytes.byteLength === 0 || bytes.byteLength > MAX_IMAGE_BYTES) return null;
-        const mime = (response.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase();
-        const name = value.split('/').pop()?.split(/[?#]/)[0] || 'image';
-        return { bytes, mime: mime?.startsWith('image/') ? mime : guessImageMime(value, 'image/png'), name };
-      } catch {
+      const result = await fetchRemoteImage(value, { maxBytes: MAX_IMAGE_BYTES });
+      if (!result.ok) {
+        this.logger().warn('远程图片没有取回', { reason: result.reason });
         return null;
       }
+      return result.image;
     }
     // 剩下的按图库里的图找：id 是相对图库目录的路径，模型给不出图库以外的文件。
     const sticker = await this.stickers.read(value.replace(/\\/g, '/'));
