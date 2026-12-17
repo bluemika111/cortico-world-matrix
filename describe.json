@@ -24,7 +24,7 @@
           },
           "image": {
             "type": "string",
-            "description": "http(s) URL of an image, or the name of a picture already in the sticker library. Local file paths are rejected on purpose."
+            "description": "A picture from the sticker library: its name, or `pack/filename` as listed by mx_stickers. Nothing outside the library is read — no local paths, no URLs."
           },
           "voice": {
             "type": "string",
