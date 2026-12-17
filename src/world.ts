@@ -26,10 +26,9 @@ import { ENV_PROMPT_FILE, envPromptVars } from './env.ts';
 import { MessageLog } from './history.ts';
 import { MatrixClient, MatrixError, type MatrixEvent, type SyncResponse, loginWithPassword } from './matrix/client.ts';
 import { type CryptoLayer, type CryptoOptions, cryptoStoreDir, loadCrypto } from './matrix/crypto.ts';
-import { inspectDeps } from './matrix/deps.ts';
+import { inspectDeps, packageRoot } from './matrix/deps.ts';
 import { bodyMentions, type MediaRef, renderEvent } from './matrix/events.ts';
 import { encodeSegment, isRoomAlias, isRoomId, isUserId, localpart, mediaNameOf } from './matrix/ids.ts';
-import { fetchRemoteImage } from './matrix/remote-image.ts';
 import {
   renderIncoming,
   renderNotice,
@@ -173,6 +172,8 @@ export class MatrixWorld implements World, ToolContext {
     });
     this.stickers = new StickerLibrary({
       dir: opts.cfg.sticker.dir.trim() || join(dataDir, 'stickers'),
+      // 随包分发的图库：扩展目录下的 assets/stickers，只读，和用户自己放的合并索引。
+      builtinDir: packageRoot() ? join(packageRoot(), 'assets', 'stickers') : '',
       log,
     });
     this.voice = new VoiceService({
@@ -1686,13 +1687,15 @@ export class MatrixWorld implements World, ToolContext {
   /**
    * 取一张要发出去的图。
    *
-   * 只认三种来源：`mxc://`、`http(s)://`，以及表情包图库里的图（按名字或 `分组/文件名`）。
-   * 后两条各有一道闸：
+   * **只从图库取**：`mxc://`（房间里已有的媒体，转发用）与图库里的图（按名字或 `分组/文件名`）。
+   * 两条别的路都堵死了，各有原因：
    *
-   * - **本地路径一律不收**。那等于把「模型能读这台机器上任何文件并传出去」交给它，
-   *   一份扩展不该默认带这种能力；要发桌面上的图，先放进表情包目录。
-   * - **远程地址只收公网上的真图片**。判定在 `fetchRemoteImage` 里，本机与内网地址、
-   *   非 `image/*` 的响应、以及跳转到这类地址的，全部拒绝。
+   * - **任意本地路径**：那等于把「模型能读这台机器上任何文件并传出去」交给它。要发桌面上
+   *   的图，把它放进图库目录（面板「表情包」显示路径，`assets/stickers` 随包分发）。
+   * - **任意 http(s) 地址**：模型给一个指向内网接口的地址就能把响应带进房间。干脆不收，
+   *   需要网络图片就先存进图库。
+   *
+   * 图库是唯一来源，`stickers.read()` 只按索引里的 id 读，读不到库外的文件。
    */
   async imageBytes(source: string): Promise<{ bytes: Uint8Array; mime: string; name: string } | null> {
     const value = source.trim();
@@ -1708,15 +1711,10 @@ export class MatrixWorld implements World, ToolContext {
       }
     }
     if (/^https?:\/\//i.test(value)) {
-      const result = await fetchRemoteImage(value, { maxBytes: MAX_IMAGE_BYTES });
-      if (!result.ok) {
-        this.logger().warn('远程图片没有取回', { reason: result.reason });
-        return null;
-      }
-      return result.image;
+      this.logger().warn('不直接取远程图片；要发网络上的图，先存进图库', { source: value.slice(0, 120) });
+      return null;
     }
-    // 剩下的按图库里的图找：id 是相对图库目录的路径，模型给不出图库以外的文件。
-    const sticker = await this.stickers.read(value.replace(/\\/g, '/'));
+    const sticker = await this.stickers.read(value);
     if (!sticker) return null;
     if (sticker.bytes.byteLength > MAX_IMAGE_BYTES) return null;
     return sticker;
@@ -2150,6 +2148,7 @@ export class MatrixWorld implements World, ToolContext {
     return {
       ok: true,
       dir: this.stickers.root,
+      builtinDir: this.stickers.builtinRoot,
       enabled: this.opts.cfg.sticker.enabled,
       packs: this.stickers.packs(),
       entries: entries.slice(0, 200).map((entry) => ({ id: entry.id, name: entry.name, pack: entry.pack, bytes: entry.bytes })),
