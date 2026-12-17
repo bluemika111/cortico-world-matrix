@@ -55,6 +55,7 @@ interface RoomRow {
 
 interface StickerList {
   dir: string;
+  builtinDir?: string;
   enabled: boolean;
   packs: Array<{ name: string; count: number }>;
   entries: Array<{ id: string; name: string; pack: string; bytes: number }>;
@@ -164,8 +165,9 @@ const TEXT = {
     },
     stickers: {
       title: '表情包',
-      desc: '图库就是表情目录：`<目录>/<分组>/<图片>`。Coo 用 mx_stickers 挑图、mx_send 的 sticker 参数发出去。',
+      desc: '图库就是表情目录：`<目录>/<分组>/<图片>`。Coo 用 mx_stickers 挑图、mx_send 的 sticker 或 image 参数发出去；image 只认图库里的图，不读库外的文件。',
       dir: '目录',
+      builtinDir: '随包',
       filter: '按名字或分组筛选',
       rescan: '重新扫描',
       name: '名字',
@@ -286,8 +288,9 @@ const TEXT = {
     },
     stickers: {
       title: 'Stickers',
-      desc: 'The library is a directory: `<dir>/<pack>/<image>`. The model picks with mx_stickers and sends with mx_send sticker.',
+      desc: 'The library is a directory: `<dir>/<pack>/<image>`. The model picks with mx_stickers and sends with mx_send sticker or image; image reads the library only, never files outside it.',
       dir: 'Directory',
+      builtinDir: 'Bundled',
       filter: 'Filter by name or pack',
       rescan: 'Rescan',
       name: 'Name',
@@ -649,7 +652,9 @@ const stickersPanel: WebUiPanel = {
       for (const entry of visible) {
         table.addRow([entry.name, entry.pack, `${Math.round(entry.bytes / 1024)} KB`]);
       }
-      message.textContent = data.enabled ? `${S.count(data.entries.length)} · ${S.dir}: ${data.dir}` : S.disabled;
+      message.textContent = data.enabled
+        ? `${S.count(data.entries.length)} · ${S.dir}: ${data.dir}${data.builtinDir ? ` · ${S.builtinDir}: ${data.builtinDir}` : ''}`
+        : S.disabled;
       message.classList.toggle('bad', !data.enabled);
     };
 
