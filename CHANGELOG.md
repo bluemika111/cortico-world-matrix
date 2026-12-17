@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2
+
+- 安全：**远程取图只收公网上的真图片**。新增 `src/matrix/remote-image.ts`：`mx_send` 给 `http(s)` 地址时逐跳校验，本机与内网地址（`localhost`、`127/8`、`10/8`、`172.16/12`、`192.168/16`、`169.254/16`、`100.64/10`、IPv6 回环 / 链路本地 / ULA）一律拒绝，域名先解析成 IP 再判断，跳转也逐跳校验；响应类型不是 `image/*` 时直接失败，不再按地址猜类型。之前不校验地址也不校验类型，模型给一个指向内网接口的地址就能把响应当图片带进房间。
+- 新增包图标 `assets/icon.png`，`cortico.icon` 指向它。
+- 标签补 `internet`（发图会读公网地址）；外部内容仍全部走 `origin: 'external'`，第三方文字不进内部事件。
+
 ## 0.5.1
 
 - 补 `repository` / `homepage` / `bugs` / `author`：npm 页面上能直接跳到 GitHub 仓库与 issues。
