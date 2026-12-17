@@ -85,8 +85,9 @@ var TEXT = {
     },
     stickers: {
       title: "\u8868\u60C5\u5305",
-      desc: "\u56FE\u5E93\u5C31\u662F\u8868\u60C5\u76EE\u5F55\uFF1A`<\u76EE\u5F55>/<\u5206\u7EC4>/<\u56FE\u7247>`\u3002Coo \u7528 mx_stickers \u6311\u56FE\u3001mx_send \u7684 sticker \u53C2\u6570\u53D1\u51FA\u53BB\u3002",
+      desc: "\u56FE\u5E93\u5C31\u662F\u8868\u60C5\u76EE\u5F55\uFF1A`<\u76EE\u5F55>/<\u5206\u7EC4>/<\u56FE\u7247>`\u3002Coo \u7528 mx_stickers \u6311\u56FE\u3001mx_send \u7684 sticker \u6216 image \u53C2\u6570\u53D1\u51FA\u53BB\uFF1Bimage \u53EA\u8BA4\u56FE\u5E93\u91CC\u7684\u56FE\uFF0C\u4E0D\u8BFB\u5E93\u5916\u7684\u6587\u4EF6\u3002",
       dir: "\u76EE\u5F55",
+      builtinDir: "\u968F\u5305",
       filter: "\u6309\u540D\u5B57\u6216\u5206\u7EC4\u7B5B\u9009",
       rescan: "\u91CD\u65B0\u626B\u63CF",
       name: "\u540D\u5B57",
@@ -205,8 +206,9 @@ var TEXT = {
     },
     stickers: {
       title: "Stickers",
-      desc: "The library is a directory: `<dir>/<pack>/<image>`. The model picks with mx_stickers and sends with mx_send sticker.",
+      desc: "The library is a directory: `<dir>/<pack>/<image>`. The model picks with mx_stickers and sends with mx_send sticker or image; image reads the library only, never files outside it.",
       dir: "Directory",
+      builtinDir: "Bundled",
       filter: "Filter by name or pack",
       rescan: "Rescan",
       name: "Name",
@@ -533,7 +535,7 @@ var stickersPanel = {
       for (const entry of visible) {
         table.addRow([entry.name, entry.pack, `${Math.round(entry.bytes / 1024)} KB`]);
       }
-      message.textContent = data.enabled ? `${S.count(data.entries.length)} \xB7 ${S.dir}: ${data.dir}` : S.disabled;
+      message.textContent = data.enabled ? `${S.count(data.entries.length)} \xB7 ${S.dir}: ${data.dir}${data.builtinDir ? ` \xB7 ${S.builtinDir}: ${data.builtinDir}` : ""}` : S.disabled;
       message.classList.toggle("bad", !data.enabled);
     };
     const load = async () => {
