@@ -3,6 +3,10 @@
  *
  * 目录就是图库：`<dir>/<分组>/<文件>`。没有图片时 Coo 一个表情也发不出来，
  * 所以这里不内置任何图片，只负责索引、搜索、读字节，以及把房间里收到的表情学进来。
+ *
+ * 两个根：`dir` 是可写的（用户往里放图、学来的表情也存这里），`builtinDir` 随包分发、
+ * 只读（`assets/stickers`）。同名 id 以可写根为准，用户能覆盖包内那张。
+ * 发图的路径只认这里索引到的 id——图库是唯一来源，扩展不去碰库外的文件。
  */
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join, relative, sep } from 'node:path';
@@ -18,6 +22,8 @@ export interface StickerEntry {
   /** 参与搜索的词：文件名与分组名拆出来的片段。 */
   tags: string[];
   bytes: number;
+  /** 这张图来自随包分发的只读根。 */
+  builtin: boolean;
 }
 
 const IMAGE_EXT = new Map([
@@ -55,11 +61,16 @@ export class StickerLibrary {
   private scanning: Promise<number> | null = null;
 
   constructor(
-    private readonly opts: { dir: string; log: Logger },
+    private readonly opts: { dir: string; builtinDir?: string; log: Logger },
   ) {}
 
   get root(): string {
     return this.opts.dir;
+  }
+
+  /** 随包分发的只读根；没配时是空串。 */
+  get builtinRoot(): string {
+    return this.opts.builtinDir ?? '';
   }
 
   get size(): number {
@@ -81,16 +92,12 @@ export class StickerLibrary {
   }
 
   private async doScan(): Promise<number> {
-    const entries: StickerEntry[] = [];
-    const walk = async (dir: string, pack: string): Promise<void> => {
-      let items: string[];
-      try {
-        items = await readdir(dir);
-      } catch {
-        return;
-      }
+    const entries = new Map<string, StickerEntry>();
+    const walk = async (root: string, pack: string, builtin: boolean): Promise<void> => {
+      const items = await readdir(join(root, ...(pack ? pack.split('/') : []))).catch(() => [] as string[]);
       for (const item of items) {
-        const full = join(dir, item);
+        const nextPack = pack ? `${pack}/${item}` : item;
+        const full = join(root, ...(nextPack ? nextPack.split('/') : []));
         let info;
         try {
           info = await stat(full);
@@ -98,26 +105,32 @@ export class StickerLibrary {
           continue;
         }
         if (info.isDirectory()) {
-          await walk(full, pack || item);
+          await walk(root, nextPack, builtin);
           continue;
         }
         const mime = mimeOf(item);
         if (!mime || info.size > STICKER_MAX_BYTES) continue;
+        const id = relative(root, full).split(sep).join('/');
         const name = basename(item, extname(item));
-        entries.push({
-          id: relative(this.opts.dir, full).split(sep).join('/'),
+        const packName = pack ? pack.split('/').join('/') : '默认';
+        // 可写根后扫，同名 id 覆盖包内那张。
+        entries.set(id, {
+          id,
           name,
-          pack: pack || '默认',
-          tags: [...new Set([...tokensOf(name), ...tokensOf(pack)])],
+          pack: packName,
+          tags: [...new Set([...tokensOf(name), ...tokensOf(packName)])],
           bytes: info.size,
+          builtin,
         });
       }
     };
-    await walk(this.opts.dir, '');
-    entries.sort((a, b) => a.pack.localeCompare(b.pack) || a.name.localeCompare(b.name));
-    this.entries = entries;
+    if (this.opts.builtinDir) await walk(this.opts.builtinDir, '', true);
+    if (this.opts.dir) await walk(this.opts.dir, '', false);
+    const list = [...entries.values()];
+    list.sort((a, b) => a.pack.localeCompare(b.pack) || a.name.localeCompare(b.name));
+    this.entries = list;
     this.scannedAt = Date.now();
-    return entries.length;
+    return list.length;
   }
 
   /** 按关键词挑图；空关键词给一批随机的。 */
@@ -165,14 +178,17 @@ export class StickerLibrary {
     return [...counts.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  /** 读一张图的字节；文件不在或太大时返回 null。 */
+  /** 读一张图的字节；文件不在或太大时返回 null。只按索引里的 id 读，读不到库外的东西。 */
   async read(id: string): Promise<{ bytes: Uint8Array; mime: string; name: string } | null> {
-    const entry = this.entries.find((item) => item.id === id) ?? this.entries.find((item) => item.name === id);
+    const key = id.replace(/\\/g, '/').replace(/^\/+/, '');
+    const entry = this.entries.find((item) => item.id === key) ?? this.entries.find((item) => item.name === key);
     if (!entry) return null;
     const mime = mimeOf(entry.id);
     if (!mime) return null;
+    const root = entry.builtin ? this.opts.builtinDir : this.opts.dir;
+    if (!root) return null;
     try {
-      const bytes = await readFile(join(this.opts.dir, entry.id.split('/').join(sep)));
+      const bytes = await readFile(join(root, entry.id.split('/').join(sep)));
       if (bytes.byteLength > STICKER_MAX_BYTES) return null;
       return { bytes: new Uint8Array(bytes), mime, name: entry.name };
     } catch {
