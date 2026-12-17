@@ -1,6 +1,6 @@
 {
   "name": "cortico-world-matrix",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "type": "module",
   "description": "Cortico World: Matrix over the client-server API, sync long-polling, room messages, stickers, reactions, proactive chat and voice",
   "license": "MIT",
@@ -28,6 +28,7 @@
     "kind": "world",
     "api": 6,
     "displayName": "Matrix",
+    "icon": "assets/icon.png",
     "webUiClient": "dist/webui.js",
     "locales": {
       "zh": {
@@ -43,6 +44,7 @@
       "im",
       "voice",
       "companion",
+      "internet",
       "external-setup",
       "experimental"
     ],
@@ -52,6 +54,7 @@
     "src",
     "scripts",
     "dist",
+    "assets",
     "README.md",
     "CHANGELOG.md",
     "describe.json"
@@ -78,6 +81,7 @@
     "matrix-bot-sdk": "^0.8.0"
   }
 }
+
 
 
 
