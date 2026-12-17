@@ -86,7 +86,7 @@ export const MATRIX_TOOL_DECLS: ReadonlyArray<Omit<ToolDef, 'handler'>> = [
         image: {
           type: 'string',
           description:
-            'http(s) URL of an image, or the name of a picture already in the sticker library. Local file paths are rejected on purpose.',
+            'A picture from the sticker library: its name, or `pack/filename` as listed by mx_stickers. Nothing outside the library is read — no local paths, no URLs.',
         },
         voice: { type: 'string', description: 'Text to synthesise and send as a voice message instead of text.' },
         mention: { type: 'string', description: 'Who to mention: a userId, `@localpart`, or a display name from the room.' },
@@ -272,7 +272,7 @@ export function buildTools(ctx: ToolContext): ToolDef[] {
       notes.push(`表情：${hit.name}`);
     } else if (image) {
       const data = await ctx.imageBytes(image);
-      if (!data) return `图片「${image}」读不出来：给一个 http(s) 地址，或图库里已有的图片名（先用 mx_stickers 查）。`;
+      if (!data) return `图片「${image}」不在图库里：先用 mx_stickers 看有哪些，或把图放进图库目录。`;
       parts.push({ kind: 'image', bytes: data.bytes, mime: data.mime, name: data.name });
       notes.push('图片');
     }
